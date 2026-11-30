@@ -1,0 +1,22 @@
+.TH STUDYHUD 1 "November 2026" "studyhud 1.2.0" "User Commands"
+.SH NAME
+studyhud \- calm study timer, planner and habit companion
+.SH SYNOPSIS
+.B studyhud
+[\fB\-\-selftest\fR | \fB\-\-reset\-gate\fR | \fB\-\-reset\-data\fR | \fB\-\-db\-path\fR | \fB\-\-version\fR | \fB\-\-help\fR]
+.SH DESCRIPTION
+Starts the StudyHUD GTK4 application. Data is stored in
+\fI~/.local/share/studyhud/studyhud.db\fR.
+.SH OPTIONS
+.TP
+.B \-\-selftest
+Run headless checks of the database, daily gate logic, insights engine and themes.
+.TP
+.B \-\-reset\-gate
+Forget today's daily unlock so the Daily Sync screen appears again.
+.TP
+.B \-\-reset\-data
+Delete ALL stored data after typing DELETE to confirm.
+.TP
+.B \-\-db\-path
+Print the database path.

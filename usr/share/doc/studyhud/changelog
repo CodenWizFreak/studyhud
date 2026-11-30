@@ -1,0 +1,31 @@
+studyhud (1.2.0) unstable; urgency=low
+
+  * New: Appearance > Your data > "Delete all data..." (typed confirmation),
+    plus "studyhud --reset-data". Wipes everything and restarts the app fresh.
+
+ -- CodenWizFreak <CodenWizFreak@users.noreply.github.com>  Mon, 30 Nov 2026 14:00:00 +0000
+
+studyhud (1.1.1) unstable; urgency=low
+
+  * Fix: window had no title bar. Added a slim transparent header bar with
+    drag area, double-click maximise and minimise/maximise/close buttons.
+
+ -- CodenWizFreak <CodenWizFreak@users.noreply.github.com>  Mon, 30 Nov 2026 13:00:00 +0000
+
+studyhud (1.1.0) unstable; urgency=low
+
+  * Subjects now come from the weekly timetable, each with a colour chosen
+    in the timetable; the HUD dropdown shows coloured dots.
+  * New Subjects tab (play buttons, today's time, weekly plan progress).
+  * New Stats tab: totals, streak, stacked daily chart, per-subject breakdown,
+    plan vs actual, time-of-day pattern and all insights.
+
+ -- CodenWizFreak <CodenWizFreak@users.noreply.github.com>  Mon, 30 Nov 2026 12:00:00 +0000
+
+studyhud (1.0.0) unstable; urgency=low
+
+  * Initial release: focus HUD (stopwatch/Pomodoro/focus mode), weekly planner,
+    six-year calendar with daily and monthly to-dos, water and medicine
+    reminders, live appearance studio, local behavioural insights.
+
+ -- CodenWizFreak <CodenWizFreak@users.noreply.github.com>  Sun, 29 Nov 2026 12:00:00 +0000

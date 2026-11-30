@@ -1,0 +1,16 @@
+#!/usr/bin/python3
+"""Launcher for StudyHUD. Prefers a sibling ../lib/studyhud (running from the
+source tree) and falls back to the system install in /usr/lib/studyhud."""
+import os
+import sys
+
+_here = os.path.dirname(os.path.realpath(__file__))
+for _base in (os.path.join(_here, "..", "lib"), "/usr/lib"):
+    if os.path.isfile(os.path.join(_base, "studyhud", "__init__.py")):
+        sys.path.insert(0, os.path.abspath(_base))
+        break
+
+from studyhud.main import main  # noqa: E402
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

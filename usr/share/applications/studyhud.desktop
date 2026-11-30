@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=StudyHUD
+GenericName=Study Timer
+Comment=Focus timer, planner and habit companion
+Exec=studyhud
+Icon=studyhud
+Terminal=false
+Categories=Education;GTK;
+Keywords=study;pomodoro;timer;focus;planner;calendar;habit;
+StartupNotify=true
+StartupWMClass=io.github.codenwizfreak.StudyHUD

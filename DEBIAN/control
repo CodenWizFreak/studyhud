@@ -1,0 +1,16 @@
+Package: studyhud
+Version: 1.2.0
+Section: education
+Priority: optional
+Architecture: all
+Depends: python3 (>= 3.10), python3-gi, gir1.2-gtk-4.0 (>= 4.10), gir1.2-adw-1 (>= 1.4), python3-numpy, libcanberra-gtk3-module
+Recommends: gnome-session-canberra, sound-theme-freedesktop
+Maintainer: CodenWizFreak <CodenWizFreak@users.noreply.github.com>
+Description: Calm, native study timer, planner and habit companion
+ StudyHUD is a lightweight GTK4/Libadwaita desktop app for focused study:
+ a stopwatch and Pomodoro timer, a recurring weekly planner with a live
+ today timeline, a six-year calendar with daily and monthly to-do lists,
+ water and medicine reminders, a live theme studio, and a small local
+ statistics engine (pure Python + NumPy) that surfaces one actionable
+ insight about your study habits. All data stays in
+ ~/.local/share/studyhud/studyhud.db.
