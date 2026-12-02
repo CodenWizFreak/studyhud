@@ -1,3 +1,20 @@
+studyhud (1.3.0) unstable; urgency=low
+
+  * New: Focus Mode goes fullscreen, hides the window buttons, blocks closing,
+    asks the desktop to hand over system shortcuts (Super, Alt+Tab) and pulls
+    the window back to the front if focus is lost. Esc or the Focus button exits.
+  * New: water reminder = 10 second bright-blue strobe with water animation
+    and a "Drink Water" headline.
+  * New: medicine reminder = bright-red strobe with the medicine name; stays
+    until "Thanks for reminding" (or "I've taken it") is pressed.
+  * New: the computer and screen stay awake while StudyHUD is open
+    (Appearance > Behaviour). "Reduce flashing" option for light-sensitive users.
+  * New: "Preview alert" buttons in the Health tab.
+  * Fix: Subjects tab "today" total included time from subjects that had been
+    removed from the timetable. It now matches the subjects listed.
+
+ -- CodenWizFreak <CodenWizFreak@users.noreply.github.com>  Wed, 02 Dec 2026 12:00:00 +0000
+
 studyhud (1.2.0) unstable; urgency=low
 
   * New: Appearance > Your data > "Delete all data..." (typed confirmation),

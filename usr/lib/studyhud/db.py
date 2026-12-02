@@ -272,6 +272,15 @@ class Database:
                      "WHERE start_ts>=? AND start_ts<?", (int(a), int(b)))
         return int(r["s"])
 
+    def timetable_seconds_between(self, a, b):
+        """Seconds studied on subjects that are still in the timetable (the ones the
+        Subjects tab lists). Time on removed subjects stays in the history/stats."""
+        r = self.one("SELECT COALESCE(SUM(duration_sec),0) AS s FROM study_logs "
+                     "WHERE start_ts>=? AND start_ts<? AND subject_id IN "
+                     "(SELECT subject_id FROM weekly_template WHERE subject_id IS NOT NULL)",
+                     (int(a), int(b)))
+        return int(r["s"])
+
     def seconds_by_subject_between(self, a, b):
         return self.q(
             "SELECT s.id AS id, COALESCE(s.name,'(deleted subject)') AS name, "

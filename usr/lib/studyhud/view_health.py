@@ -74,7 +74,9 @@ class HealthService:
             self.ctx.notify("water", "Time for water",
                             "Take a few sips. It has been 30 minutes.",
                             actions=[("drank", "Drank Water")])
-            play_chime()
+            alerts = getattr(self.ctx, "alerts", None)
+            if not (alerts and alerts.show_water()):
+                play_chime()
         self._emit()
         return True
 
@@ -119,7 +121,10 @@ class HealthService:
             self.ctx.notify(f"med-{m['id']}", f"Time for {m['name']}", body, urgent=True,
                             actions=[(f"taken:{m['id']}", "Mark Taken"),
                                      (f"snooze:{m['id']}", "Snooze 10m")])
-            play_chime()
+            alerts = getattr(self.ctx, "alerts", None)
+            if not (alerts and alerts.show_medicine(m["id"], m["name"], m["dosage"],
+                                                    m["time_of_day"])):
+                play_chime()
             self._emit()
         return True
 
@@ -169,6 +174,11 @@ class HealthView(Gtk.Box):
         btns.append(drank)
         btns.append(reset)
         card.append(btns)
+        prev = Gtk.Button(label="Preview alert", halign=Gtk.Align.START)
+        prev.add_css_class("ghost-btn")
+        prev.set_tooltip_text("Shows the 10-second water alert (flashing)")
+        prev.connect("clicked", lambda *_: self.ctx.alerts.preview_water())
+        card.append(prev)
         self.append(card)
 
     def _on_switch(self, sw, _p):
@@ -221,9 +231,23 @@ class HealthView(Gtk.Box):
             self.day_toggles.append(t)
             days.append(t)
         card.append(days)
+        prev = Gtk.Button(label="Preview alert", halign=Gtk.Align.START)
+        prev.add_css_class("ghost-btn")
+        prev.set_tooltip_text("Shows the medicine alert (flashing) using the name typed above")
+        prev.connect("clicked", self._preview_med)
+        card.append(prev)
         self.msg = lbl("", "caption")
         card.append(self.msg)
         self.append(card)
+
+    def _preview_med(self, *_):
+        name = self.name_e.get_text().strip()
+        dose = self.dose_e.get_text().strip()
+        if not name:
+            first = next(iter(self.db.meds()), None)
+            name, dose = (first["name"], first["dosage"]) if first else ("Sample medicine",
+                                                                         "1 tablet")
+        self.ctx.alerts.preview_medicine(name, dose)
 
     def _add_med(self, *_):
         name = self.name_e.get_text().strip()

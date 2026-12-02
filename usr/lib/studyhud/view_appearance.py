@@ -111,6 +111,18 @@ class AppearanceView(Gtk.ScrolledWindow):
         self.muted_btn = self._color_row(card, "Secondary / muted text", self._on_muted)
         page.append(card)
 
+        # ---- behaviour
+        card = vbox(12, "glass")
+        card.append(eyebrow("Behaviour"))
+        self._switch_row(card, "Keep screen and computer awake while StudyHUD is open",
+                         "keep_awake", "1", self._on_keep_awake)
+        self._switch_row(card, "Reduce flashing (soft pulse instead of strobe in reminders)",
+                         "alerts.reduce_flash", "0", None)
+        card.append(lbl("Reminder alerts flash at 2 flashes per second. Turn on Reduce "
+                        "flashing if flashing lights bother you or you are sensitive to them.",
+                        "caption", "muted", wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR))
+        page.append(card)
+
         # ---- data
         card = vbox(10, "glass")
         card.append(eyebrow("Your data"))
@@ -137,6 +149,23 @@ class AppearanceView(Gtk.ScrolledWindow):
         page.append(foot)
 
         self._sync()
+
+    def _switch_row(self, parent, title, key, default, extra):
+        row = hbox(10)
+        row.append(lbl(title, hexpand=True, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR))
+        sw = Gtk.Switch(valign=Gtk.Align.CENTER,
+                        active=self.ctx.db.get_setting(key, default) == "1")
+
+        def changed(s, _p):
+            self.ctx.db.set_setting(key, "1" if s.get_active() else "0")
+            if extra:
+                extra(s.get_active())
+        sw.connect("notify::active", changed)
+        row.append(sw)
+        parent.append(row)
+
+    def _on_keep_awake(self, on):
+        self.ctx.set_keep_awake(on)
 
     # -------------------------------------------------------------- build
     def _slider(self, parent, title, lo, hi, handler):

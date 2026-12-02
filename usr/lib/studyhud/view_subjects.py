@@ -32,6 +32,8 @@ class SubjectsView(Gtk.ScrolledWindow):
         page.append(head)
         page.append(lbl("Subjects come from your weekly timetable. Add, rename or recolour "
                         "them in Schedule.", "muted"))
+        self.hidden_note = lbl("", "caption", "muted", wrap=True)
+        page.append(self.hidden_note)
         self.list = vbox(8)
         page.append(self.list)
         tip = Gtk.Button(label="Open timetable", halign=Gtk.Align.START)
@@ -53,7 +55,15 @@ class SubjectsView(Gtk.ScrolledWindow):
         week_by = {r["id"]: r["sec"] for r in self.db.seconds_by_subject_between(week0, day0 + 86400)}
         planned = self.db.template_minutes_by_subject()
         subjects = self.db.timetable_subjects()
-        self.today_total.set_text(fmt_minutes(self.db.seconds_between(day0, day0 + 86400) / 60))
+        listed = self.db.timetable_seconds_between(day0, day0 + 86400)
+        hidden = self.db.seconds_between(day0, day0 + 86400) - listed
+        self.today_total.set_text(fmt_minutes(listed / 60))
+        # time logged on subjects you later removed is kept for Stats/Calendar, but it is
+        # not part of this list, so say so instead of silently adding it to the total
+        self.hidden_note.set_visible(hidden > 0)
+        self.hidden_note.set_text(f"{fmt_minutes(hidden / 60)} today was logged on subjects "
+                                  "no longer in your timetable (still counted in Stats and "
+                                  "Calendar).")
 
         if not subjects:
             self.list.append(lbl("No subjects yet. Add a block in Schedule → Weekly template "

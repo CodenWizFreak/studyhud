@@ -14,7 +14,9 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from . import __version__  # noqa: E402
 from . import daily_gate, db as dbmod  # noqa: E402
+from .alerts import AlertLayer  # noqa: E402
 from .common import APP_ID, Notifier, fmt_clock, hbox, lbl, vbox  # noqa: E402
+from .power import WakeLock  # noqa: E402
 
 HELP = f"""StudyHUD {__version__} - calm study timer, planner and habit companion
 
@@ -71,7 +73,13 @@ class Context:
         self.window = None
         self.theme = None
         self.health = None
+        self.alerts = None
         self.notifier = Notifier(self._on_notification_action)
+
+    def set_keep_awake(self, on):
+        wake = getattr(self.app, "wake", None)
+        if wake is not None:
+            wake.set_enabled(on, self.window)
 
     def toast(self, text):
         if self.window is not None:
@@ -109,6 +117,8 @@ class MainWindow(Adw.ApplicationWindow):
         self.ctx = ctx
         ctx.window = self
         self.focus_mode = False
+        self._was_fullscreen = False
+        self._refocus_pending = False
         self.dnd = DndController(ctx.db)
 
         # Slim transparent header bar: drag area, double-click to maximise, and all
@@ -119,7 +129,13 @@ class MainWindow(Adw.ApplicationWindow):
         self.toolbar = Adw.ToolbarView()
         self.toolbar.add_top_bar(self.header)
         self.toolbar.set_extend_content_to_top_edge(True)   # wallpaper shows behind it
-        self.set_content(self.toolbar)
+        self._outer = Gtk.Overlay()
+        self._outer.set_child(self.toolbar)
+        self.alerts = AlertLayer(ctx)
+        self.alerts.window = self
+        ctx.alerts = self.alerts
+        self._outer.add_overlay(self.alerts)
+        self.set_content(self._outer)
         self.toasts = Adw.ToastOverlay()
         self.toolbar.set_content(self.toasts)
         base = Gtk.Overlay()
@@ -138,6 +154,7 @@ class MainWindow(Adw.ApplicationWindow):
         keys.connect("key-pressed", self._on_key)
         self.add_controller(keys)
         self.connect("close-request", self._on_close)
+        self.connect("notify::is-active", self._on_active_changed)
 
         if daily_gate.is_unlocked_today(ctx.db):
             self._build_app()
@@ -254,9 +271,19 @@ class MainWindow(Adw.ApplicationWindow):
         if on:
             self.dock_btns["hud"].set_active(True)
             self.dnd.enable()
+            self._was_fullscreen = self.is_fullscreen()
+            self.fullscreen()
+            self.header.set_decoration_layout(":")        # no minimise / maximise / close
+            self._grab_shortcuts()
             self.toasts.add_toast(Adw.Toast.new("Focus Mode · Space pauses · Esc exits"))
         else:
             self.dnd.disable()
+            self._release_shortcuts()
+            self.header.set_decoration_layout(":minimize,maximize,close")
+            if self.alerts.is_active:                     # keep the alert fullscreen
+                self.alerts._forced_fs = not self._was_fullscreen
+            elif not self._was_fullscreen:
+                self.unfullscreen()
         self.dock.set_visible(not on)
         self.water_pill.set_visible(not on)
         self.clock_pill.set_visible(not on)
@@ -266,7 +293,43 @@ class MainWindow(Adw.ApplicationWindow):
             self.focus_btn.remove_css_class("faded")
         self.hud.set_focus_mode(on)
 
+    # Linux desktops cannot truly lock a user in (Ctrl+Alt+F3, the power button and, on
+    # GNOME, Super+Esc always win), so this is "as strong as the desktop allows":
+    # fullscreen, no window buttons, system shortcuts (Super, Alt+Tab...) requested for
+    # this window, and the window pulls itself back to the front if focus is lost.
+    def _grab_shortcuts(self):
+        surf = self.get_surface()
+        if surf is not None and hasattr(surf, "inhibit_system_shortcuts"):
+            try:
+                surf.inhibit_system_shortcuts(None)
+            except Exception:
+                pass
+
+    def _release_shortcuts(self):
+        surf = self.get_surface()
+        if surf is not None and hasattr(surf, "restore_system_shortcuts"):
+            try:
+                surf.restore_system_shortcuts()
+            except Exception:
+                pass
+
+    def _on_active_changed(self, *_):
+        if self.focus_mode and not self.is_active() and not self._refocus_pending:
+            self._refocus_pending = True
+            GLib.timeout_add(300, self._refocus)
+
+    def _refocus(self):
+        self._refocus_pending = False
+        if self.focus_mode and not self.is_active():
+            self.present()
+        return False
+
     def _on_key(self, ctrl, keyval, keycode, state):
+        if self.alerts.is_active:                         # alerts own the keyboard
+            if keyval == Gdk.KEY_Escape:
+                self.alerts.handle_escape()
+                return True
+            return False
         if not self.focus_mode:
             return False
         if keyval == Gdk.KEY_Escape:
@@ -293,6 +356,9 @@ class MainWindow(Adw.ApplicationWindow):
         self.get_application().quit()
 
     def _on_close(self, *_):
+        if self.focus_mode or (self.alerts.is_active and self.alerts.kind == "med"):
+            self.ctx.toast("Finish Focus Mode / the reminder first")
+            return True                                   # Alt+F4 does not escape
         if getattr(self, "hud", None):
             self.hud.shutdown()
         self.dnd.disable()
@@ -306,6 +372,7 @@ class StudyApp(Adw.Application):
         self.db = None
         self.ctx = None
         self.win = None
+        self.wake = None
 
     def do_startup(self):
         Adw.Application.do_startup(self)
@@ -319,9 +386,13 @@ class StudyApp(Adw.Application):
     def do_activate(self):
         if self.win is None:
             self.win = MainWindow(self, self.ctx)
+            self.wake = WakeLock(self)
+            self.wake.set_enabled(self.db.get_setting("keep_awake", "1") == "1", self.win)
         self.win.present()
 
     def do_shutdown(self):
+        if self.wake is not None:
+            self.wake.release()
         if self.db is not None:
             self.db.close()
         Adw.Application.do_shutdown(self)
@@ -448,6 +519,51 @@ def _selftest():
     check("reset: fresh install_year, today's unlock kept",
           d.meta_get("install_year") == str(dt.date.today().year) and d.is_unlocked(today))
     d.close()
+
+    # ---- removed-subject time must not inflate the Subjects tab total
+    d2 = dbmod.Database(os.path.join(tmp, "subj.db"))
+    sid = d2.add_subject("Maths")
+    blk = d2.add_block(0, "09:00", "10:00", sid)
+    now = int(time.time())
+    d2.add_log(sid, now - 2280, now, 2280, "stopwatch")
+    check("listed total counts a timetable subject",
+          d2.timetable_seconds_between(now - 3600, now + 60) == 2280)
+    d2.delete_block(blk)                      # subject kept because it has history
+    check("removed subject not in listed total",
+          d2.timetable_seconds_between(now - 3600, now + 60) == 0)
+    check("removed subject still in overall history",
+          d2.seconds_between(now - 3600, now + 60) == 2280)
+    d2.close()
+
+    # ---- alert layer logic (needs a display; skipped cleanly if none)
+    if Gdk.Display.get_default() is not None:
+        from .alerts import AlertLayer
+
+        class _Stub:
+            def __init__(self, db):
+                self.db = db
+                self.notifier = type("N", (), {"close": lambda *_: None})()
+                self.health = type("H", (), {"drank_water": lambda *_: None,
+                                             "mark_taken": lambda *_: None})()
+        import unittest.mock as _m
+        with _m.patch("studyhud.alerts.play_chime", lambda: None):
+            d3 = dbmod.Database(os.path.join(tmp, "alerts.db"))
+            lay = AlertLayer(_Stub(d3))
+            lay.show_water(preview=True)
+            check("water alert shows", lay.kind == "water")
+            lay.show_medicine(1, "Metformin", "500 mg", "08:00", preview=True)
+            check("medicine replaces water alert", lay.kind == "med")
+            check("water suppressed during medicine alert", lay.show_water() is False)
+            lay.handle_escape()
+            check("Esc cannot dismiss a medicine alert", lay.kind == "med")
+            lay.show_medicine(2, "Vitamin D", "", "08:00", preview=True)
+            lay.dismiss()
+            check("queued medicine shows after dismissal",
+                  lay.kind == "med" and lay.current["name"] == "Vitamin D")
+            lay.dismiss()
+            check("alert layer idle when finished", not lay.is_active)
+            d3.close()
+
     print("\nRESULT:", "ALL CHECKS PASSED" if not failures else f"{len(failures)} FAILED: {failures}")
     return 0 if not failures else 1
 
