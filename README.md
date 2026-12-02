@@ -1,4 +1,4 @@
-# StudyHUD
+# StudyHUD - A YPT alternative with simplified UI for Linux distros
 
 <img width="700" height="450" alt="image" src="https://github.com/user-attachments/assets/ee0e6d04-f487-411b-8d0b-42fda2264d85" />
 <img width="700" height="450" alt="image" src="https://github.com/user-attachments/assets/d36bb128-0d40-4b00-bac4-e2e4edf256b4" />
