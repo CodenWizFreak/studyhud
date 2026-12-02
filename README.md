@@ -5,10 +5,7 @@
 <img width="700" height="450" alt="image" src="https://github.com/user-attachments/assets/ca65b764-3ba1-449d-b349-ac99f4607ec7" />
 <img width="700" height="450" alt="image" src="https://github.com/user-attachments/assets/02b63d98-7670-4374-be99-62b5e7b029dc" />
 
-<<<<<<< ours
 
-=======
->>>>>>> theirs
 A calm, native study timer, planner and habit companion for the Linux desktop (GTK4 + Libadwaita).
 
 - Stopwatch, Pomodoro and Focus Mode
