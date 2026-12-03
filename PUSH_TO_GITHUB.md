@@ -23,7 +23,7 @@ git config user.name  "CodenWizFreak"
 git config user.email "<ID>+CodenWizFreak@users.noreply.github.com"   # GitHub → Settings → Emails → "Keep my email private" shows yours
 git add .
 git status            # review the list once: no .deb, no .db, no .env
-git commit -m "StudyHUD 1.3.0: initial public release"
+git commit -m "StudyHUD 1.3.1"
 git remote add origin https://github.com/CodenWizFreak/studyhud.git
 git push -u origin main
 ```
@@ -33,11 +33,11 @@ Use SSH instead if you prefer: `git@github.com:CodenWizFreak/studyhud.git`.
 ## 4. Publish the .deb via Releases (not in git)
 
 ```bash
-./build_deb.sh        # creates studyhud_1.3.0_all.deb
-git tag v1.3.0 && git push origin v1.3.0
+./build_deb.sh        # creates studyhud_1.3.1_all.deb
+git tag v1.3.1 && git push origin v1.3.1
 ```
 
-GitHub → **Releases → Draft a new release** → pick tag `v1.3.0` → attach `studyhud_1.3.0_all.deb` → Publish.
+GitHub → **Releases → Draft a new release** → pick tag `v1.3.1` → attach `studyhud_1.3.1_all.deb` → Publish.
 
 ## 5. Safety habits
 

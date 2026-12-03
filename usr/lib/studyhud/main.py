@@ -533,6 +533,19 @@ def _selftest():
           d2.timetable_seconds_between(now - 3600, now + 60) == 0)
     check("removed subject still in overall history",
           d2.seconds_between(now - 3600, now + 60) == 2280)
+    check("deleted block's subject leaves the timetable list",
+          not any(s["id"] == sid for s in d2.timetable_subjects()))
+    b1 = d2.add_block(1, "10:00", "11:00", sid)
+    b2 = d2.add_block(1, "12:00", "13:00", sid)
+    check("overlap check ignores the block being edited",
+          not d2.block_overlaps(1, "10:30", "11:30", exclude_id=b1)
+          and d2.block_overlaps(1, "10:30", "11:30"))
+    d2.update_block_times(b2, "13:00", "14:00")
+    check("block time can be edited",
+          [(r["start_time"], r["end_time"]) for r in d2.template_for_dow(1)
+           if r["id"] == b2] == [("13:00", "14:00")])
+    check("subject_exists guards against stale ids",
+          d2.subject_exists(sid) and not d2.subject_exists(99999))
     d2.close()
 
     # ---- alert layer logic (needs a display; skipped cleanly if none)

@@ -1,6 +1,7 @@
 """Schedule: recurring weekly planner (left) + live "Today" timeline (right)."""
 import datetime as dt
 import math
+import sqlite3
 
 import gi
 
@@ -27,6 +28,7 @@ class ScheduleView(Gtk.Box):
         self._subs = []
         self._select_id = None
         self._syncing = False
+        self._editing = None            # id of the block whose time is being edited
         self._build_planner()
         self._build_timeline()
         self._reload_subjects()
@@ -109,7 +111,9 @@ class ScheduleView(Gtk.Box):
                 keep = self._subs[i]["id"]
         self._select_id = None
         self._syncing = True
-        self._subs = list(self.db.subjects())
+        # only subjects that still have a block somewhere in the week; a subject whose
+        # last block was deleted leaves the list at once (typing its name again re-links it)
+        self._subs = list(self.db.timetable_subjects())
         names = [s["name"] for s in self._subs] + ["+ New subject…"]
         self.subject_dd.set_model(Gtk.StringList.new(names))
         idx = next((i for i, s in enumerate(self._subs) if s["id"] == keep),
@@ -147,7 +151,12 @@ class ScheduleView(Gtk.Box):
         blocks = self.db.template_for_dow(self.sel_dow)
         if not blocks:
             self.blocks_box.append(lbl("Nothing planned. Add a block below.", "muted"))
+        if self._editing is not None and not any(b["id"] == self._editing for b in blocks):
+            self._editing = None
         for b in blocks:
+            if b["id"] == self._editing:
+                self.blocks_box.append(self._edit_row(b))
+                continue
             row = hbox(10, "tl-block")
             row.append(make_dot(b["subject_color"] or "#888888", 10))
             info = vbox(2, hexpand=True)
@@ -157,12 +166,72 @@ class ScheduleView(Gtk.Box):
                 subtitle += f" → {b['topic']}"
             info.append(lbl(subtitle, "muted", ellipsize=Pango.EllipsizeMode.END))
             row.append(info)
+            ed = Gtk.Button.new_from_icon_name("document-edit-symbolic")
+            ed.add_css_class("flat")
+            ed.set_valign(Gtk.Align.CENTER)
+            ed.set_tooltip_text("Edit time")
+            ed.connect("clicked", lambda _b, bid=b["id"]: self._start_edit(bid))
+            row.append(ed)
             rm = Gtk.Button.new_from_icon_name("user-trash-symbolic")
             rm.add_css_class("flat")
             rm.set_valign(Gtk.Align.CENTER)
             rm.connect("clicked", lambda _b, bid=b["id"]: self._remove(bid))
             row.append(rm)
             self.blocks_box.append(row)
+
+    def _edit_row(self, b):
+        row = vbox(8, "tl-block")
+        head = hbox(8)
+        head.append(make_dot(b["subject_color"] or "#888888", 10))
+        head.append(lbl(b["subject_name"] or "(deleted subject)", "muted", hexpand=True,
+                        ellipsize=Pango.EllipsizeMode.END))
+        row.append(head)
+        times = hbox(8)
+        self._edit_s, self._edit_e = TimeEntry(0, 0), TimeEntry(0, 0)
+        self._edit_s.set_hhmm(b["start_time"])
+        self._edit_e.set_hhmm(b["end_time"])
+        times.append(self._edit_s)
+        times.append(lbl("to", "muted"))
+        times.append(self._edit_e)
+        row.append(times)
+        btns = hbox(8)
+        save = Gtk.Button(label="Save")
+        save.add_css_class("accent-btn")
+        save.connect("clicked", lambda *_: self._save_edit(b["id"]))
+        cancel = Gtk.Button(label="Cancel")
+        cancel.add_css_class("ghost-btn")
+        cancel.connect("clicked", lambda *_: self._cancel_edit())
+        btns.append(save)
+        btns.append(cancel)
+        row.append(btns)
+        return row
+
+    def _start_edit(self, bid):
+        self._editing = bid
+        self.msg.set_text("")
+        self._rebuild_blocks()
+
+    def _cancel_edit(self):
+        self._editing = None
+        self.msg.set_text("")
+        self._rebuild_blocks()
+
+    def _save_edit(self, bid):
+        s, e = self._edit_s.get_hhmm(), self._edit_e.get_hhmm()
+        if hhmm_to_min(e) <= hhmm_to_min(s):
+            self.msg.set_text("End time must be after the start time.")
+            return
+        if self.db.block_overlaps(self.sel_dow, s, e, exclude_id=bid):
+            self.msg.set_text("That overlaps another block on this day.")
+            return
+        try:
+            self.db.update_block_times(bid, s, e)
+        except sqlite3.Error:
+            self.msg.set_text("Could not save that change. Please try again.")
+            return
+        self._editing = None
+        self.msg.set_text("")
+        self.db.notify("template")
 
     def _add_block(self):
         s, e = self.start_e.get_hhmm(), self.end_e.get_hhmm()
@@ -187,7 +256,17 @@ class ScheduleView(Gtk.Box):
             self.new_entry.set_text("")
         else:
             sid = self._subs[self.subject_dd.get_selected()]["id"]
-        self.db.add_block(self.sel_dow, s, e, sid, self.topic.get_text())
+            if not self.db.subject_exists(sid):        # list was stale: refresh, don't crash
+                self._reload_subjects()
+                self.msg.set_text("That subject is no longer in your timetable. "
+                                  "Pick another or add it as a new subject.")
+                return
+        try:
+            self.db.add_block(self.sel_dow, s, e, sid, self.topic.get_text())
+        except sqlite3.Error:
+            self._reload_subjects()
+            self.msg.set_text("Could not add that block. Please try again.")
+            return
         self._select_id = sid
         if created:
             self.db.notify("subjects")
@@ -199,7 +278,10 @@ class ScheduleView(Gtk.Box):
         self.db.notify("template")
 
     def _remove(self, bid):
+        if self._editing == bid:
+            self._editing = None
         self.db.delete_block(bid)
+        self.db.notify("subjects")      # subject may have lost its last block: refresh list
         self.db.notify("template")
 
     # --------------------------------------------------------- timeline

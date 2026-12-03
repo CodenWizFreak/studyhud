@@ -327,10 +327,17 @@ class Database:
                     and not self.one("SELECT 1 FROM study_logs WHERE subject_id=?", (sid,))):
                 self.delete_subject(sid)
 
-    def block_overlaps(self, dow, start, end):
-        r = self.one("SELECT 1 FROM weekly_template WHERE dow=? AND start_time<? AND end_time>?",
-                     (dow, end, start))
+    def block_overlaps(self, dow, start, end, exclude_id=None):
+        r = self.one("SELECT 1 FROM weekly_template WHERE dow=? AND start_time<? AND end_time>? "
+                     "AND id<>?", (dow, end, start, -1 if exclude_id is None else exclude_id))
         return r is not None
+
+    def update_block_times(self, bid, start, end):
+        self.x("UPDATE weekly_template SET start_time=?, end_time=? WHERE id=?",
+               (start, end, bid))
+
+    def subject_exists(self, sid):
+        return self.one("SELECT 1 FROM subjects WHERE id=?", (sid,)) is not None
 
     # --------------------------------------------------------------- todos
     def todos(self, scope, period):

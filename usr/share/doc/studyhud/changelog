@@ -1,3 +1,13 @@
+studyhud (1.3.1) unstable; urgency=low
+
+  * Fix: adding a block for a subject whose last block had just been deleted
+    failed with a database error and the app became unresponsive. The subject
+    list now updates the moment its last block is deleted, and a stale entry can
+    no longer crash "Add block".
+  * New: edit a block's start/end time in place (pencil button on each block).
+
+ -- CodenWizFreak <CodenWizFreak@users.noreply.github.com>  Wed, 02 Dec 2026 15:00:00 +0000
+
 studyhud (1.3.0) unstable; urgency=low
 
   * New: Focus Mode goes fullscreen, hides the window buttons, blocks closing,
