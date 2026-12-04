@@ -2,7 +2,7 @@
 
 <br>
 
-<img width="128" height="128" alt="StudyHUD Logo" src="https://github.com/user-attachments/assets/65df5241-41c6-4ac7-9466-fa6f5262df21" />
+<img width="1100" height="420" alt="StudyHUD Banner" src="https://github.com/user-attachments/assets/3124a141-fa0d-40c5-b6b9-c9264a94e243" />
 
 <h1>StudyHUD</h1>
 
