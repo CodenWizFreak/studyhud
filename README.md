@@ -52,6 +52,7 @@
   - Follow a live **"Today" timeline** directly from the HUD to keep track of current and upcoming study blocks.
 - **Six-Year Calendar & Task Management**
   - Plan ahead with a built-in **6-year calendar** paired with integrated **daily and monthly to-do lists** for exams, deadlines, and long-term milestones.
+  - Add **day reminders** (e.g. an exam): StudyHUD chimes and shows them once, the first time you open it that day.
 - **Local Analytics & On-Device Insights**
   - Review daily study streaks, per-subject time breakdowns, and **Plan vs. Actual** performance comparisons.
   - Generates an actionable **local study insight** computed entirely offline using pure Python and NumPy.

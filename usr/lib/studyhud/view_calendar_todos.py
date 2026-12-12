@@ -92,6 +92,61 @@ class TodoPanel(Gtk.Box):
         self.refresh()
 
 
+# ========================================================== reminder panel
+class ReminderPanel(Gtk.Box):
+    """Reminders for the selected day. Each one chimes once, the first time the
+    app is open on that day."""
+
+    def __init__(self, ctx):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.add_css_class("glass")
+        self.ctx, self.db = ctx, ctx.db
+        self.day = None
+        self.append(eyebrow("Reminders"))
+        self.entry = Gtk.Entry(placeholder_text="Remind me on this day (e.g. Physics test) - Enter")
+        self.entry.connect("activate", self._add)
+        self.append(self.entry)
+        self.listbox = vbox(2)
+        self.append(self.listbox)
+        self.hint = lbl("You will hear a chime and see this when you open StudyHUD that day.",
+                        "caption")
+        self.append(self.hint)
+
+    def set_day(self, d):
+        self.day = d
+        self.refresh()
+
+    def refresh(self):
+        clear_children(self.listbox)
+        rows = self.db.reminders(self.day.isoformat()) if self.day else []
+        for r in rows:
+            row = hbox(8)
+            row.append(Gtk.Image.new_from_icon_name("alarm-symbolic"))
+            text = lbl(r["text"], hexpand=True, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR)
+            row.append(text)
+            if r["shown"]:
+                row.append(lbl("reminded", "caption", "muted"))
+            rm = Gtk.Button.new_from_icon_name("user-trash-symbolic")
+            rm.add_css_class("flat")
+            rm.connect("clicked", lambda _b, rid=r["id"]: self._remove(rid))
+            row.append(rm)
+            self.listbox.append(row)
+        self.hint.set_visible(not rows)
+
+    def _add(self, entry):
+        text = entry.get_text().strip()
+        if text and self.day:
+            self.db.add_reminder(self.day.isoformat(), text)
+            entry.set_text("")
+            self.refresh()
+            self.db.notify("reminders")
+
+    def _remove(self, rid):
+        self.db.delete_reminder(rid)
+        self.refresh()
+        self.db.notify("reminders")
+
+
 # ============================================================ main view
 class CalendarTodosView(Gtk.Box):
     def __init__(self, ctx):
@@ -132,7 +187,8 @@ class CalendarTodosView(Gtk.Box):
 
         self.grid = Gtk.Grid(column_homogeneous=True, row_spacing=2, column_spacing=2)
         left.append(self.grid)
-        left.append(lbl("A dot marks days with logged study time.", "caption"))
+        left.append(lbl("A dot marks days with logged study time; a bell marks days with reminders.",
+                        "caption", wrap=True))
         self.append(left)
 
         right = vbox(14, hexpand=True)
@@ -147,6 +203,9 @@ class CalendarTodosView(Gtk.Box):
         self.breakdown = hbox(16)
         summary.append(self.breakdown)
         right.append(summary)
+
+        self.reminders = ReminderPanel(self.ctx)
+        right.append(self.reminders)
 
         lists = hbox(14, homogeneous=True, vexpand=True)
         move = Gtk.Button(label="Move unfinished to today", halign=Gtk.Align.START)
@@ -175,6 +234,8 @@ class CalendarTodosView(Gtk.Box):
         start = _midnight(dt.date(y, m, 1))
         ny, nm = (y + 1, 1) if m == 12 else (y, m + 1)
         totals = self.db.day_totals(start, _midnight(dt.date(ny, nm, 1)))
+        remind_days = self.db.reminder_days(dt.date(y, m, 1).isoformat(),
+                                            dt.date(ny, nm, 1).isoformat())
         today = dt.date.today()
         for r, week in enumerate(calendar.Calendar(0).monthdayscalendar(y, m), start=1):
             for c, day in enumerate(week):
@@ -186,6 +247,10 @@ class CalendarTodosView(Gtk.Box):
                 dot = Gtk.Box(halign=Gtk.Align.CENTER)
                 dot.add_css_class("cal-dot")
                 dot.set_opacity(1.0 if totals.get(d.isoformat(), 0) > 0 else 0.0)
+                if d.isoformat() in remind_days:
+                    bell = Gtk.Image.new_from_icon_name("alarm-symbolic")
+                    bell.set_pixel_size(10)
+                    content.append(bell)
                 content.append(dot)
                 btn = Gtk.Button()
                 btn.set_child(content)
@@ -235,6 +300,7 @@ class CalendarTodosView(Gtk.Box):
             item.append(make_dot(r["color"], 8))
             item.append(lbl(f"{r['name']} · {fmt_minutes(r['sec'] / 60)}", "caption", "tnum"))
             self.breakdown.append(item)
+        self.reminders.set_day(d)
         self.daily.set_period(d.isoformat(), "Tasks for " + d.strftime("%d %b"))
         self.monthly.set_period(d.strftime("%Y-%m"), d.strftime("%B %Y"))
 
@@ -252,3 +318,5 @@ class CalendarTodosView(Gtk.Box):
     def _on_data(self, topic):
         if topic == "logs":
             self._select(self.selected)
+        elif topic == "reminders":
+            self._render_month()

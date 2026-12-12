@@ -85,6 +85,14 @@ CREATE TABLE IF NOT EXISTS todos (
     created_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_todos_scope ON todos(scope, period);
+CREATE TABLE IF NOT EXISTS reminders (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    remind_on  TEXT NOT NULL,                  -- YYYY-MM-DD
+    text       TEXT NOT NULL,
+    shown      INTEGER NOT NULL DEFAULT 0,     -- 1 once it has chimed on its day
+    created_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_reminders_day ON reminders(remind_on);
 CREATE TABLE IF NOT EXISTS water_logs (
     log_date TEXT PRIMARY KEY,
     glasses  INTEGER NOT NULL DEFAULT 0
@@ -159,7 +167,7 @@ class Database:
         water/medicine data, settings, wallpaper) and start fresh. Only today's
         daily-unlock stamp is kept so an offline user is not locked out by the gate."""
         c = self.conn
-        for table in ("med_logs", "medicines", "water_logs", "todos", "weekly_template",
+        for table in ("med_logs", "medicines", "water_logs", "todos", "reminders", "weekly_template",
                       "study_logs", "subjects", "settings", "app_meta"):
             c.execute(f"DELETE FROM {table}")
         c.execute("DELETE FROM daily_unlocks WHERE unlocked_date <> ?", (today_str(),))
@@ -357,6 +365,32 @@ class Database:
     def move_unfinished(self, from_date, to_date):
         self.x("UPDATE todos SET period=? WHERE scope='daily' AND period=? AND done=0",
                (to_date, from_date))
+
+    # ----------------------------------------------------------- reminders
+    def reminders(self, date_str):
+        return self.q("SELECT * FROM reminders WHERE remind_on=? ORDER BY id", (date_str,))
+
+    def reminder_days(self, start_str, end_str):
+        """Set of YYYY-MM-DD strings in [start, end) that have a reminder."""
+        return {r["remind_on"] for r in self.q(
+            "SELECT DISTINCT remind_on FROM reminders WHERE remind_on>=? AND remind_on<?",
+            (start_str, end_str))}
+
+    def add_reminder(self, date_str, text):
+        return self.x("INSERT INTO reminders(remind_on,text,created_at) VALUES(?,?,?)",
+                      (date_str, text.strip(), int(time.time())))
+
+    def delete_reminder(self, rid):
+        self.x("DELETE FROM reminders WHERE id=?", (rid,))
+
+    def take_due_reminders(self, date_str):
+        """Reminders for ``date_str`` that have not chimed yet. They are marked as
+        shown in the same step, so each reminder fires exactly once."""
+        rows = self.q("SELECT * FROM reminders WHERE remind_on=? AND shown=0 ORDER BY id",
+                      (date_str,))
+        if rows:
+            self.x("UPDATE reminders SET shown=1 WHERE remind_on=? AND shown=0", (date_str,))
+        return rows
 
     # --------------------------------------------------------------- water
     def water_get(self, date_str):

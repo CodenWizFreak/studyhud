@@ -15,7 +15,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 from . import __version__  # noqa: E402
 from . import daily_gate, db as dbmod  # noqa: E402
 from .alerts import AlertLayer  # noqa: E402
-from .common import APP_ID, Notifier, fmt_clock, hbox, lbl, vbox  # noqa: E402
+from .common import APP_ID, Notifier, fmt_clock, hbox, lbl, play_chime, vbox  # noqa: E402
 from .power import WakeLock  # noqa: E402
 
 HELP = f"""StudyHUD {__version__} - calm study timer, planner and habit companion
@@ -245,6 +245,26 @@ class MainWindow(Adw.ApplicationWindow):
         GLib.timeout_add_seconds(20, lambda: (self._update_pills(), True)[1])
         self._update_pills()
         self.dock_btns["hud"].set_active(True)
+
+        # calendar reminders: once when the app opens on the day, and again every
+        # minute in case it stays open past midnight (each reminder fires only once)
+        GLib.timeout_add(800, lambda: (self.check_reminders(), False)[1])
+        GLib.timeout_add_seconds(60, lambda: (self.check_reminders(), True)[1])
+
+    def check_reminders(self):
+        due = self.ctx.db.take_due_reminders(dt.date.today().isoformat())
+        if not due:
+            return
+        play_chime()
+        n = len(due)
+        dlg = Adw.MessageDialog(
+            transient_for=self, heading="Reminder" if n == 1 else f"{n} reminders for today",
+            body="\n".join(("\u2022 " if n > 1 else "") + r["text"] for r in due))
+        dlg.add_response("ok", "Got it")
+        dlg.set_default_response("ok")
+        dlg.set_close_response("ok")
+        dlg.connect("response", lambda *_: self.ctx.db.notify("reminders"))
+        dlg.present()
 
     def start_subject(self, sid):
         """Play button on the Subjects tab: jump to the HUD and start that subject."""
@@ -510,11 +530,12 @@ def _selftest():
     wp = os.path.join(dbmod.data_dir(), "wallpaper.png")
     open(wp, "wb").write(b"x")
     d.add_med("M", "1", "08:00"); d.add_todo("daily", today, "t"); d.water_add(today, 2)
+    d.add_reminder(today, "r")
     d.set_setting("theme.preset", "violet")
     d.reset_all()
     counts = [d.one(f"SELECT COUNT(*) c FROM {t}")["c"] for t in
-              ("study_logs", "subjects", "weekly_template", "todos", "water_logs", "medicines", "settings")]
-    check("reset: all user tables empty", counts == [0] * 7, str(counts))
+              ("study_logs", "subjects", "weekly_template", "todos", "water_logs", "medicines", "settings", "reminders")]
+    check("reset: all user tables empty", counts == [0] * 8, str(counts))
     check("reset: wallpaper file removed", not os.path.exists(wp))
     check("reset: fresh install_year, today's unlock kept",
           d.meta_get("install_year") == str(dt.date.today().year) and d.is_unlocked(today))
@@ -547,6 +568,22 @@ def _selftest():
     check("subject_exists guards against stale ids",
           d2.subject_exists(sid) and not d2.subject_exists(99999))
     d2.close()
+
+    # ---- calendar reminders fire exactly once, on their own day
+    d4 = dbmod.Database(os.path.join(tmp, "rem.db"))
+    tomorrow = (dt.date.today() + dt.timedelta(days=1)).isoformat()
+    d4.add_reminder(today, "Physics test")
+    d4.add_reminder(today, "Hand in form")
+    d4.add_reminder(tomorrow, "Chem test")
+    check("reminders: today's are due", [r["text"] for r in d4.take_due_reminders(today)]
+          == ["Physics test", "Hand in form"])
+    check("reminders: fire only once", d4.take_due_reminders(today) == [])
+    check("reminders: future day not fired early", len(d4.reminders(tomorrow)) == 1
+          and not d4.reminders(tomorrow)[0]["shown"])
+    check("reminders: calendar day markers", d4.reminder_days(today, "9999-01-01") == {today, tomorrow})
+    d4.delete_reminder(d4.reminders(tomorrow)[0]["id"])
+    check("reminders: delete works", d4.reminders(tomorrow) == [])
+    d4.close()
 
     # ---- alert layer logic (needs a display; skipped cleanly if none)
     if Gdk.Display.get_default() is not None:
